@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -198,10 +200,11 @@ func gzipPathOpener(path string) tarball.Opener {
 			}
 			var stderr strings.Builder
 			cmd.Stderr = &stderr
+			cmd.WaitDelay = streamExitGrace
 			if err := cmd.Start(); err != nil {
 				return nil, err
 			}
-			return &streamOpener{Reader: out, cmd: cmd, stderr: &stderr}, nil
+			return &streamOpener{ReadCloser: out, cmd: cmd, stderr: &stderr}, nil
 		}
 		f, err := os.Open(path)
 		if err != nil {
@@ -219,16 +222,35 @@ func gzipPathOpener(path string) tarball.Opener {
 	}
 }
 
-// streamOpener wraps a command's stdout pipe; Close waits for the process so
-// a truncated stream (non-zero exit) surfaces as an error instead of a silent EOF.
+// streamExitGrace bounds how long Close waits for the wrapper to exit once its
+// stdout pipe is closed.
+const streamExitGrace = 5 * time.Second
+
+// streamOpener wraps a command's stdout pipe. Close closes the pipe before
+// waiting, so a wrapper still writing fails with EPIPE instead of blocking on a
+// full pipe; only a stream read to EOF reports the exit status, so a truncated
+// stream (non-zero exit) surfaces as an error instead of a silent EOF.
 type streamOpener struct {
-	io.Reader
+	io.ReadCloser
 	cmd    *exec.Cmd
 	stderr *strings.Builder
+	eof    atomic.Bool
+}
+
+func (c *streamOpener) Read(p []byte) (int, error) {
+	n, err := c.ReadCloser.Read(p)
+	if err == io.EOF {
+		c.eof.Store(true)
+	}
+	return n, err
 }
 
 func (c *streamOpener) Close() error {
-	if err := c.cmd.Wait(); err != nil {
+	_ = c.ReadCloser.Close()
+	kill := time.AfterFunc(streamExitGrace, func() { _ = c.cmd.Process.Kill() })
+	defer kill.Stop()
+	err := c.cmd.Wait()
+	if err != nil && c.eof.Load() {
 		msg := strings.TrimSpace(c.stderr.String())
 		if msg != "" {
 			return fmt.Errorf("%w: %s", err, msg)
