@@ -183,7 +183,7 @@ func (c *ContainerClient) PushManifest(
 	return nil
 }
 
-func gzipPathOpener(path string) tarball.Opener {
+func gzipPathOpener(path string, opts ...StreamOption) tarball.Opener {
 	return func() (io.ReadCloser, error) {
 		// streamLayeredImage output is an executable wrapper that writes the
 		// image tarball to stdout (it execs dockerTools' `stream` helper).
@@ -200,11 +200,16 @@ func gzipPathOpener(path string) tarball.Opener {
 			}
 			var stderr strings.Builder
 			cmd.Stderr = &stderr
-			cmd.WaitDelay = streamExitGrace
+			op := &streamOpener{cmd: cmd, stderr: &stderr, exitGrace: defaultStreamExitGrace}
+			for _, opt := range opts {
+				opt(op)
+			}
+			cmd.WaitDelay = op.exitGrace
+			op.ReadCloser = out
 			if err := cmd.Start(); err != nil {
 				return nil, err
 			}
-			return &streamOpener{ReadCloser: out, cmd: cmd, stderr: &stderr}, nil
+			return op, nil
 		}
 		f, err := os.Open(path)
 		if err != nil {
@@ -222,9 +227,18 @@ func gzipPathOpener(path string) tarball.Opener {
 	}
 }
 
-// streamExitGrace bounds how long Close waits for the wrapper to exit once its
+// defaultStreamExitGrace bounds how long streamOpener.Close waits for the
+// wrapper to exit once its stdout pipe is closed.
+const defaultStreamExitGrace = 5 * time.Second
+
+// StreamOption customizes the wrapper stream opener.
+type StreamOption func(*streamOpener)
+
+// WithExitGrace bounds how long Close waits for the wrapper to exit once its
 // stdout pipe is closed.
-const streamExitGrace = 5 * time.Second
+func WithExitGrace(d time.Duration) StreamOption {
+	return func(s *streamOpener) { s.exitGrace = d }
+}
 
 // streamOpener wraps a command's stdout pipe. Close closes the pipe before
 // waiting, so a wrapper still writing fails with EPIPE instead of blocking on a
@@ -232,9 +246,10 @@ const streamExitGrace = 5 * time.Second
 // stream (non-zero exit) surfaces as an error instead of a silent EOF.
 type streamOpener struct {
 	io.ReadCloser
-	cmd    *exec.Cmd
-	stderr *strings.Builder
-	eof    atomic.Bool
+	cmd       *exec.Cmd
+	stderr    *strings.Builder
+	eof       atomic.Bool
+	exitGrace time.Duration
 }
 
 func (c *streamOpener) Read(p []byte) (int, error) {
@@ -247,7 +262,7 @@ func (c *streamOpener) Read(p []byte) (int, error) {
 
 func (c *streamOpener) Close() error {
 	_ = c.ReadCloser.Close()
-	kill := time.AfterFunc(streamExitGrace, func() { _ = c.cmd.Process.Kill() })
+	kill := time.AfterFunc(c.exitGrace, func() { _ = c.cmd.Process.Kill() })
 	defer kill.Stop()
 	err := c.cmd.Wait()
 	if err != nil && c.eof.Load() {

@@ -108,7 +108,7 @@ func TestStreamOpenerCloseReportsExitStatusOnlyAfterEOF(t *testing.T) {
 			if err := os.WriteFile(wrapper, []byte("#!/bin/sh\n"+tc.body), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			rc, err := gzipPathOpener(wrapper)()
+			rc, err := gzipPathOpener(wrapper, WithExitGrace(200*time.Millisecond))()
 			if err != nil {
 				t.Fatal(err)
 			}
