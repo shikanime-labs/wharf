@@ -85,6 +85,9 @@
             devlib.devenvModules.shell
             devlib.devenvModules.shikanime-studio
           ];
+          devenv.shells.default.enterTest = ''
+            WHARF_TEST_REAL_NIX=1 go test ./cmd/...
+          '';
           packages.default = pkgs.buildGoModule {
             pname = "wharf";
             version = "v0.1.0";
