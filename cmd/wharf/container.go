@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -181,7 +183,7 @@ func (c *ContainerClient) PushManifest(
 	return nil
 }
 
-func gzipPathOpener(path string) tarball.Opener {
+func gzipPathOpener(path string, opts ...StreamOption) tarball.Opener {
 	return func() (io.ReadCloser, error) {
 		// streamLayeredImage output is an executable wrapper that writes the
 		// image tarball to stdout (it execs dockerTools' `stream` helper).
@@ -198,10 +200,16 @@ func gzipPathOpener(path string) tarball.Opener {
 			}
 			var stderr strings.Builder
 			cmd.Stderr = &stderr
+			op := &streamOpener{cmd: cmd, stderr: &stderr, exitGrace: defaultStreamExitGrace}
+			for _, opt := range opts {
+				opt(op)
+			}
+			cmd.WaitDelay = op.exitGrace
+			op.ReadCloser = out
 			if err := cmd.Start(); err != nil {
 				return nil, err
 			}
-			return &streamOpener{Reader: out, cmd: cmd, stderr: &stderr}, nil
+			return op, nil
 		}
 		f, err := os.Open(path)
 		if err != nil {
@@ -219,16 +227,45 @@ func gzipPathOpener(path string) tarball.Opener {
 	}
 }
 
-// streamOpener wraps a command's stdout pipe; Close waits for the process so
-// a truncated stream (non-zero exit) surfaces as an error instead of a silent EOF.
+// defaultStreamExitGrace bounds how long streamOpener.Close waits for the
+// wrapper to exit once its stdout pipe is closed.
+const defaultStreamExitGrace = 5 * time.Second
+
+// StreamOption customizes the wrapper stream opener.
+type StreamOption func(*streamOpener)
+
+// WithExitGrace bounds how long Close waits for the wrapper to exit once its
+// stdout pipe is closed.
+func WithExitGrace(d time.Duration) StreamOption {
+	return func(s *streamOpener) { s.exitGrace = d }
+}
+
+// streamOpener wraps a command's stdout pipe. Close closes the pipe before
+// waiting, so a wrapper still writing fails with EPIPE instead of blocking on a
+// full pipe; only a stream read to EOF reports the exit status, so a truncated
+// stream (non-zero exit) surfaces as an error instead of a silent EOF.
 type streamOpener struct {
-	io.Reader
-	cmd    *exec.Cmd
-	stderr *strings.Builder
+	io.ReadCloser
+	cmd       *exec.Cmd
+	stderr    *strings.Builder
+	eof       atomic.Bool
+	exitGrace time.Duration
+}
+
+func (c *streamOpener) Read(p []byte) (int, error) {
+	n, err := c.ReadCloser.Read(p)
+	if err == io.EOF {
+		c.eof.Store(true)
+	}
+	return n, err
 }
 
 func (c *streamOpener) Close() error {
-	if err := c.cmd.Wait(); err != nil {
+	_ = c.ReadCloser.Close()
+	kill := time.AfterFunc(c.exitGrace, func() { _ = c.cmd.Process.Kill() })
+	defer kill.Stop()
+	err := c.cmd.Wait()
+	if err != nil && c.eof.Load() {
 		msg := strings.TrimSpace(c.stderr.String())
 		if msg != "" {
 			return fmt.Errorf("%w: %s", err, msg)
