@@ -6,7 +6,7 @@ directly from the CLI as well.
 
 ## Installation
 
-- Go install: `go install github.com/shikanime-studio/wharf@latest`
+- Go install: `go install github.com/shikanime-labs/wharf@latest`
 - From source: `go build -o wharf .`
 
 ## Prerequisites

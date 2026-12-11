@@ -3,7 +3,7 @@
 
   inputs = {
     automata = {
-      url = "github:shikanime-studio/automata";
+      url = "github:shikanime-labs/automata";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -17,7 +17,7 @@
     };
 
     devlib = {
-      url = "github:shikanime-studio/devlib";
+      url = "github:shikanime-labs/devlib";
       inputs = {
         devenv.follows = "devenv";
         nixpkgs.follows = "nixpkgs";
@@ -106,7 +106,7 @@
             '';
             meta = {
               description = "Nix Containers CLI";
-              homepage = "https://github.com/shikanime-studio/wharf";
+              homepage = "https://github.com/shikanime-labs/wharf";
               license = lib.licenses.asl20;
             };
           };

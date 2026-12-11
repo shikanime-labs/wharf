@@ -1,4 +1,4 @@
-module github.com/shikanime-studio/wharf
+module github.com/shikanime-labs/wharf
 
 go 1.26.0
 
