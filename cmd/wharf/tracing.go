@@ -21,7 +21,7 @@ import (
 )
 
 // tracerName is the instrumentation scope for spans created here.
-const tracerName = "github.com/shikanime-studio/wharf"
+const tracerName = "github.com/shikanime-labs/wharf"
 
 // version mirrors the Nix flake package version (flake.nix packages.default.version).
 const version = "v0.1.0"
