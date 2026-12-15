@@ -83,7 +83,6 @@
             devlib.devenvModules.go
             devlib.devenvModules.nix
             devlib.devenvModules.shell
-            devlib.devenvModules.shikanime-studio
           ];
           packages.default = pkgs.buildGoModule {
             pname = "wharf";
