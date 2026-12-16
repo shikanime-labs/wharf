@@ -207,7 +207,16 @@ func (b *Builder) buildAndPushMultiplatformImage(
 			hit := b.container.CheckHead(cacheTag) == nil
 			var add mutate.IndexAddendum
 			if hit {
-				slog.InfoContext(ctx, "cache hit, retagging", "ref", ref.Name(), "platform", formatSystemName(p), "cache_tag", cacheTag.Name())
+				slog.InfoContext(
+					ctx,
+					"cache hit, retagging",
+					"ref",
+					ref.Name(),
+					"platform",
+					formatSystemName(p),
+					"cache_tag",
+					cacheTag.Name(),
+				)
 				add, err = b.container.RetagPlatformImage(cacheTag, platformTag, p)
 			} else {
 				add, err = b.container.PushPlatformImage(platformTag, p, path, &cacheTag)
@@ -265,7 +274,14 @@ func (b *Builder) buildAndPushImage(
 		}
 		hit := b.container.CheckHead(cacheTag) == nil
 		if hit {
-			slog.InfoContext(ctx, "cache hit, retagging", "ref", ref.Name(), "cache_tag", cacheTag.Name())
+			slog.InfoContext(
+				ctx,
+				"cache hit, retagging",
+				"ref",
+				ref.Name(),
+				"cache_tag",
+				cacheTag.Name(),
+			)
 			return b.container.RetagImage(cacheTag, ref)
 		}
 		slog.DebugContext(ctx, "push image", "ref", ref.Name())

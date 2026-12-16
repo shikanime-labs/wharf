@@ -341,7 +341,10 @@ func formatSelectExpr(systems []string, pkgName string) string {
 			continue
 		}
 		seen[system] = true
-		parts = append(parts, fmt.Sprintf(`  %q.%q = attrs.%q.%q;`, system, pkgName, system, pkgName))
+		parts = append(
+			parts,
+			fmt.Sprintf(`  %q.%q = attrs.%q.%q;`, system, pkgName, system, pkgName),
+		)
 	}
 	return "attrs: {\n" + strings.Join(parts, "\n") + "\n}"
 }
