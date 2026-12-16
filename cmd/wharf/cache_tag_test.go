@@ -10,11 +10,17 @@ import (
 )
 
 func TestCacheTagForPath(t *testing.T) {
-	ref, err := name.ParseReference("ghcr.io/shikanime-labs/machines/automata:v1.0.2", name.WeakValidation)
+	ref, err := name.ParseReference(
+		"ghcr.io/shikanime-labs/machines/automata:v1.0.2",
+		name.WeakValidation,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tag, err := formatCacheTag(ref, "/nix/store/h14pps4qvfdf9rkpq4ch0hbzm19mybri-docker-image-automata.tar.gz")
+	tag, err := formatCacheTag(
+		ref,
+		"/nix/store/h14pps4qvfdf9rkpq4ch0hbzm19mybri-docker-image-automata.tar.gz",
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +52,10 @@ func TestBuildAndPushImageCacheHit(t *testing.T) {
 		container: &mockContainerBuilderClient{}, // CheckHeadFunc nil -> CheckHead returns nil -> hit
 		push:      true,
 	}
-	ref, _ := name.ParseReference("ghcr.io/shikanime-labs/machines/automata:v1.0.2", name.WeakValidation)
+	ref, _ := name.ParseReference(
+		"ghcr.io/shikanime-labs/machines/automata:v1.0.2",
+		name.WeakValidation,
+	)
 	p := &v1.Platform{OS: "linux", Architecture: "arm64"}
 	if err := b.buildAndPushImage(t.Context(), ".", ref, p); err != nil {
 		t.Fatal(err)
@@ -73,7 +82,10 @@ func TestBuildAndPushImageCacheMiss(t *testing.T) {
 		},
 		push: true,
 	}
-	ref, _ := name.ParseReference("ghcr.io/shikanime-labs/machines/automata:v1.0.2", name.WeakValidation)
+	ref, _ := name.ParseReference(
+		"ghcr.io/shikanime-labs/machines/automata:v1.0.2",
+		name.WeakValidation,
+	)
 	p := &v1.Platform{OS: "linux", Architecture: "arm64"}
 	if err := b.buildAndPushImage(t.Context(), ".", ref, p); err != nil {
 		t.Fatal(err)
