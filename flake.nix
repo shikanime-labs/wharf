@@ -81,7 +81,7 @@
           devlib.devenvModules.go
           devlib.devenvModules.nix
           devlib.devenvModules.shell
-          devlib.devenvModules.shikanime-studio
+          { containers = lib.mkForce { }; }
         ];
         packages.default = pkgs.buildGoModule {
           pname = "wharf";
