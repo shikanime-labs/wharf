@@ -3,8 +3,10 @@ package main
 import (
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -95,6 +97,43 @@ func (c *ContainerClient) PushImage(ref name.Reference, path string) error {
 	}
 	if err := remote.Write(ref, img, c.remote...); err != nil {
 		return fmt.Errorf("push image failed: %w", err)
+	}
+	return nil
+}
+
+// LoadImage loads a nix-built image tarball into the local Docker daemon under
+// ref, so that Skaffold can use an image it doesn't push. A host without the
+// docker CLI only gets the build.
+func (c *ContainerClient) LoadImage(ctx context.Context, ref name.Reference, path string) error {
+	docker, err := exec.LookPath("docker")
+	if errors.Is(err, exec.ErrNotFound) {
+		slog.WarnContext(ctx, "docker not found, image is not loaded", "ref", ref.Name())
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("find docker failed: %w", err)
+	}
+	img, err := tarball.Image(gzipPathOpener(path), nil)
+	if err != nil {
+		return fmt.Errorf("load image from tarball failed: %w", err)
+	}
+	pr, pw := io.Pipe()
+	written := make(chan error, 1)
+	go func() {
+		err := tarball.Write(ref, img, pw)
+		_ = pw.CloseWithError(err)
+		written <- err
+	}()
+	cmd := exec.CommandContext(ctx, docker, "load", "--quiet")
+	cmd.Stdin = pr
+	out, err := cmd.CombinedOutput()
+	_ = pr.Close()
+	writeErr := <-written
+	if writeErr != nil && !errors.Is(writeErr, io.ErrClosedPipe) {
+		return fmt.Errorf("write image tarball failed: %w", writeErr)
+	}
+	if err != nil {
+		return fmt.Errorf("docker load failed: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }

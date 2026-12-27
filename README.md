@@ -14,6 +14,7 @@ directly from the CLI as well.
 - `nix` with flakes enabled (always)
 - `nix fast-build` (the `nix-fast-build` app registered in the nix profile)
   for multi-platform builds; single-platform builds only need `nix build`
+- `docker` to use an image locally without pushing it
 
 ## Commands
 
@@ -42,7 +43,8 @@ directly from the CLI as well.
 - `BUILD_CONTEXT` Used by `skaffold build` (path to flake). For `build`, pass as
   positional argument.
 - `PUSH_IMAGE` Optional boolean (`true|false|1|yes|on`). When true, images are
-  pushed after build.
+  pushed after build. Otherwise, a single-platform image is loaded into the local
+  Docker daemon as `IMAGE`, or only built when `docker` is not installed.
 - `LOG_LEVEL` Optional (`info|debug|warn|error`). Defaults to `info`.
 - `FLAKE` Optional. Explicit flake URL (e.g., `github:org/repo`). When set, all
   nix commands target that flake instead of the build context path. Can also be

@@ -40,6 +40,7 @@ type nixBuilderClient interface {
 type containerBuilderClient interface {
 	CheckPushPermission(name.Reference) error
 	CheckHead(name.Tag) error
+	LoadImage(context.Context, name.Reference, string) error
 	PushImage(name.Reference, string) error
 	PushPlatformImage(name.Reference, *v1.Platform, string, *name.Tag) (mutate.IndexAddendum, error)
 	RetagImage(name.Tag, name.Reference) error
@@ -118,8 +119,8 @@ func (b *Builder) BuildAndPush(
 }
 
 // buildPlatformPath runs the nix build for one platform and returns the
-// local tarball path. The tarball is pushed directly (no docker load/tag) — the
-// daemon round-trip was redundant and broke on docker 28.
+// local tarball path. A push reads the tarball directly, without the docker
+// daemon; the daemon only receives images that are not pushed.
 func (b *Builder) buildPlatformPath(
 	ctx context.Context,
 	buildContext string,
@@ -291,5 +292,6 @@ func (b *Builder) buildAndPushImage(
 		slog.InfoContext(ctx, "seeding cache tag", "cache_tag", cacheTag.Name())
 		return b.container.RetagImage(cacheTag, ref)
 	}
-	return nil
+	slog.DebugContext(ctx, "load image", "ref", ref.Name())
+	return b.container.LoadImage(ctx, ref, path)
 }

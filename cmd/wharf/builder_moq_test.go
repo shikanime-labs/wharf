@@ -188,8 +188,14 @@ var _ containerBuilderClient = &mockContainerBuilderClient{}
 //
 //		// make and configure a mocked containerBuilderClient
 //		mockedcontainerBuilderClient := &mockContainerBuilderClient{
+//			CheckHeadFunc: func(tag name.Tag) error {
+//				panic("mock out the CheckHead method")
+//			},
 //			CheckPushPermissionFunc: func(reference name.Reference) error {
 //				panic("mock out the CheckPushPermission method")
+//			},
+//			LoadImageFunc: func(contextMoqParam context.Context, reference name.Reference, s string) error {
+//				panic("mock out the LoadImage method")
 //			},
 //			PushImageFunc: func(reference name.Reference, s string) error {
 //				panic("mock out the PushImage method")
@@ -197,8 +203,14 @@ var _ containerBuilderClient = &mockContainerBuilderClient{}
 //			PushManifestFunc: func(reference name.Reference, indexAddendums []mutate.IndexAddendum) error {
 //				panic("mock out the PushManifest method")
 //			},
-//			PushPlatformImageFunc: func(reference name.Reference, platform *v1.Platform, s string) (mutate.IndexAddendum, error) {
+//			PushPlatformImageFunc: func(reference name.Reference, platform *v1.Platform, s string, tag *name.Tag) (mutate.IndexAddendum, error) {
 //				panic("mock out the PushPlatformImage method")
+//			},
+//			RetagImageFunc: func(tag name.Tag, reference name.Reference) error {
+//				panic("mock out the RetagImage method")
+//			},
+//			RetagPlatformImageFunc: func(tag name.Tag, reference name.Reference, platform *v1.Platform) (mutate.IndexAddendum, error) {
+//				panic("mock out the RetagPlatformImage method")
 //			},
 //		}
 //
@@ -207,8 +219,14 @@ var _ containerBuilderClient = &mockContainerBuilderClient{}
 //
 //	}
 type mockContainerBuilderClient struct {
+	// CheckHeadFunc mocks the CheckHead method.
+	CheckHeadFunc func(tag name.Tag) error
+
 	// CheckPushPermissionFunc mocks the CheckPushPermission method.
 	CheckPushPermissionFunc func(reference name.Reference) error
+
+	// LoadImageFunc mocks the LoadImage method.
+	LoadImageFunc func(contextMoqParam context.Context, reference name.Reference, s string) error
 
 	// PushImageFunc mocks the PushImage method.
 	PushImageFunc func(reference name.Reference, s string) error
@@ -217,23 +235,34 @@ type mockContainerBuilderClient struct {
 	PushManifestFunc func(reference name.Reference, indexAddendums []mutate.IndexAddendum) error
 
 	// PushPlatformImageFunc mocks the PushPlatformImage method.
-	PushPlatformImageFunc func(reference name.Reference, platform *v1.Platform, s string, cacheTag *name.Tag) (mutate.IndexAddendum, error)
-
-	// CheckHeadFunc mocks the CheckHead method.
-	CheckHeadFunc func(tag name.Tag) error
+	PushPlatformImageFunc func(reference name.Reference, platform *v1.Platform, s string, tag *name.Tag) (mutate.IndexAddendum, error)
 
 	// RetagImageFunc mocks the RetagImage method.
-	RetagImageFunc func(source name.Tag, destination name.Reference) error
+	RetagImageFunc func(tag name.Tag, reference name.Reference) error
 
 	// RetagPlatformImageFunc mocks the RetagPlatformImage method.
-	RetagPlatformImageFunc func(source name.Tag, destination name.Reference, platform *v1.Platform) (mutate.IndexAddendum, error)
+	RetagPlatformImageFunc func(tag name.Tag, reference name.Reference, platform *v1.Platform) (mutate.IndexAddendum, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
+		// CheckHead holds details about calls to the CheckHead method.
+		CheckHead []struct {
+			// Tag is the tag argument value.
+			Tag name.Tag
+		}
 		// CheckPushPermission holds details about calls to the CheckPushPermission method.
 		CheckPushPermission []struct {
 			// Reference is the reference argument value.
 			Reference name.Reference
+		}
+		// LoadImage holds details about calls to the LoadImage method.
+		LoadImage []struct {
+			// ContextMoqParam is the contextMoqParam argument value.
+			ContextMoqParam context.Context
+			// Reference is the reference argument value.
+			Reference name.Reference
+			// S is the s argument value.
+			S string
 		}
 		// PushImage holds details about calls to the PushImage method.
 		PushImage []struct {
@@ -257,30 +286,67 @@ type mockContainerBuilderClient struct {
 			Platform *v1.Platform
 			// S is the s argument value.
 			S string
-		}
-		// CheckHead holds details about calls to the CheckHead method.
-		CheckHead []struct {
-			Tag name.Tag
+			// Tag is the tag argument value.
+			Tag *name.Tag
 		}
 		// RetagImage holds details about calls to the RetagImage method.
 		RetagImage []struct {
-			Source      name.Tag
-			Destination name.Reference
+			// Tag is the tag argument value.
+			Tag name.Tag
+			// Reference is the reference argument value.
+			Reference name.Reference
 		}
 		// RetagPlatformImage holds details about calls to the RetagPlatformImage method.
 		RetagPlatformImage []struct {
-			Source      name.Tag
-			Destination name.Reference
-			Platform    *v1.Platform
+			// Tag is the tag argument value.
+			Tag name.Tag
+			// Reference is the reference argument value.
+			Reference name.Reference
+			// Platform is the platform argument value.
+			Platform *v1.Platform
 		}
 	}
+	lockCheckHead           sync.RWMutex
 	lockCheckPushPermission sync.RWMutex
+	lockLoadImage           sync.RWMutex
 	lockPushImage           sync.RWMutex
 	lockPushManifest        sync.RWMutex
 	lockPushPlatformImage   sync.RWMutex
-	lockCheckHead           sync.RWMutex
 	lockRetagImage          sync.RWMutex
 	lockRetagPlatformImage  sync.RWMutex
+}
+
+// CheckHead calls CheckHeadFunc.
+func (mock *mockContainerBuilderClient) CheckHead(tag name.Tag) error {
+	callInfo := struct {
+		Tag name.Tag
+	}{
+		Tag: tag,
+	}
+	mock.lockCheckHead.Lock()
+	mock.calls.CheckHead = append(mock.calls.CheckHead, callInfo)
+	mock.lockCheckHead.Unlock()
+	if mock.CheckHeadFunc == nil {
+		var errOut error
+		return errOut
+	}
+	return mock.CheckHeadFunc(tag)
+}
+
+// CheckHeadCalls gets all the calls that were made to CheckHead.
+// Check the length with:
+//
+//	len(mockedcontainerBuilderClient.CheckHeadCalls())
+func (mock *mockContainerBuilderClient) CheckHeadCalls() []struct {
+	Tag name.Tag
+} {
+	var calls []struct {
+		Tag name.Tag
+	}
+	mock.lockCheckHead.RLock()
+	calls = mock.calls.CheckHead
+	mock.lockCheckHead.RUnlock()
+	return calls
 }
 
 // CheckPushPermission calls CheckPushPermissionFunc.
@@ -313,6 +379,47 @@ func (mock *mockContainerBuilderClient) CheckPushPermissionCalls() []struct {
 	mock.lockCheckPushPermission.RLock()
 	calls = mock.calls.CheckPushPermission
 	mock.lockCheckPushPermission.RUnlock()
+	return calls
+}
+
+// LoadImage calls LoadImageFunc.
+func (mock *mockContainerBuilderClient) LoadImage(contextMoqParam context.Context, reference name.Reference, s string) error {
+	callInfo := struct {
+		ContextMoqParam context.Context
+		Reference       name.Reference
+		S               string
+	}{
+		ContextMoqParam: contextMoqParam,
+		Reference:       reference,
+		S:               s,
+	}
+	mock.lockLoadImage.Lock()
+	mock.calls.LoadImage = append(mock.calls.LoadImage, callInfo)
+	mock.lockLoadImage.Unlock()
+	if mock.LoadImageFunc == nil {
+		var errOut error
+		return errOut
+	}
+	return mock.LoadImageFunc(contextMoqParam, reference, s)
+}
+
+// LoadImageCalls gets all the calls that were made to LoadImage.
+// Check the length with:
+//
+//	len(mockedcontainerBuilderClient.LoadImageCalls())
+func (mock *mockContainerBuilderClient) LoadImageCalls() []struct {
+	ContextMoqParam context.Context
+	Reference       name.Reference
+	S               string
+} {
+	var calls []struct {
+		ContextMoqParam context.Context
+		Reference       name.Reference
+		S               string
+	}
+	mock.lockLoadImage.RLock()
+	calls = mock.calls.LoadImage
+	mock.lockLoadImage.RUnlock()
 	return calls
 }
 
@@ -391,15 +498,17 @@ func (mock *mockContainerBuilderClient) PushManifestCalls() []struct {
 }
 
 // PushPlatformImage calls PushPlatformImageFunc.
-func (mock *mockContainerBuilderClient) PushPlatformImage(reference name.Reference, platform *v1.Platform, s string, cacheTag *name.Tag) (mutate.IndexAddendum, error) {
+func (mock *mockContainerBuilderClient) PushPlatformImage(reference name.Reference, platform *v1.Platform, s string, tag *name.Tag) (mutate.IndexAddendum, error) {
 	callInfo := struct {
 		Reference name.Reference
 		Platform  *v1.Platform
 		S         string
+		Tag       *name.Tag
 	}{
 		Reference: reference,
 		Platform:  platform,
 		S:         s,
+		Tag:       tag,
 	}
 	mock.lockPushPlatformImage.Lock()
 	mock.calls.PushPlatformImage = append(mock.calls.PushPlatformImage, callInfo)
@@ -411,7 +520,7 @@ func (mock *mockContainerBuilderClient) PushPlatformImage(reference name.Referen
 		)
 		return indexAddendumOut, errOut
 	}
-	return mock.PushPlatformImageFunc(reference, platform, s, cacheTag)
+	return mock.PushPlatformImageFunc(reference, platform, s, tag)
 }
 
 // PushPlatformImageCalls gets all the calls that were made to PushPlatformImage.
@@ -422,11 +531,13 @@ func (mock *mockContainerBuilderClient) PushPlatformImageCalls() []struct {
 	Reference name.Reference
 	Platform  *v1.Platform
 	S         string
+	Tag       *name.Tag
 } {
 	var calls []struct {
 		Reference name.Reference
 		Platform  *v1.Platform
 		S         string
+		Tag       *name.Tag
 	}
 	mock.lockPushPlatformImage.RLock()
 	calls = mock.calls.PushPlatformImage
@@ -434,39 +545,54 @@ func (mock *mockContainerBuilderClient) PushPlatformImageCalls() []struct {
 	return calls
 }
 
-// CheckHead calls CheckHeadFunc.
-func (mock *mockContainerBuilderClient) CheckHead(tag name.Tag) error {
-	mock.lockCheckHead.Lock()
-	mock.calls.CheckHead = append(mock.calls.CheckHead, struct{ Tag name.Tag }{tag})
-	mock.lockCheckHead.Unlock()
-	if mock.CheckHeadFunc == nil {
-		return nil
-	}
-	return mock.CheckHeadFunc(tag)
-}
-
 // RetagImage calls RetagImageFunc.
-func (mock *mockContainerBuilderClient) RetagImage(source name.Tag, destination name.Reference) error {
+func (mock *mockContainerBuilderClient) RetagImage(tag name.Tag, reference name.Reference) error {
 	callInfo := struct {
-		Source      name.Tag
-		Destination name.Reference
-	}{source, destination}
+		Tag       name.Tag
+		Reference name.Reference
+	}{
+		Tag:       tag,
+		Reference: reference,
+	}
 	mock.lockRetagImage.Lock()
 	mock.calls.RetagImage = append(mock.calls.RetagImage, callInfo)
 	mock.lockRetagImage.Unlock()
 	if mock.RetagImageFunc == nil {
-		return nil
+		var errOut error
+		return errOut
 	}
-	return mock.RetagImageFunc(source, destination)
+	return mock.RetagImageFunc(tag, reference)
+}
+
+// RetagImageCalls gets all the calls that were made to RetagImage.
+// Check the length with:
+//
+//	len(mockedcontainerBuilderClient.RetagImageCalls())
+func (mock *mockContainerBuilderClient) RetagImageCalls() []struct {
+	Tag       name.Tag
+	Reference name.Reference
+} {
+	var calls []struct {
+		Tag       name.Tag
+		Reference name.Reference
+	}
+	mock.lockRetagImage.RLock()
+	calls = mock.calls.RetagImage
+	mock.lockRetagImage.RUnlock()
+	return calls
 }
 
 // RetagPlatformImage calls RetagPlatformImageFunc.
-func (mock *mockContainerBuilderClient) RetagPlatformImage(source name.Tag, destination name.Reference, platform *v1.Platform) (mutate.IndexAddendum, error) {
+func (mock *mockContainerBuilderClient) RetagPlatformImage(tag name.Tag, reference name.Reference, platform *v1.Platform) (mutate.IndexAddendum, error) {
 	callInfo := struct {
-		Source      name.Tag
-		Destination name.Reference
-		Platform    *v1.Platform
-	}{source, destination, platform}
+		Tag       name.Tag
+		Reference name.Reference
+		Platform  *v1.Platform
+	}{
+		Tag:       tag,
+		Reference: reference,
+		Platform:  platform,
+	}
 	mock.lockRetagPlatformImage.Lock()
 	mock.calls.RetagPlatformImage = append(mock.calls.RetagPlatformImage, callInfo)
 	mock.lockRetagPlatformImage.Unlock()
@@ -477,5 +603,25 @@ func (mock *mockContainerBuilderClient) RetagPlatformImage(source name.Tag, dest
 		)
 		return indexAddendumOut, errOut
 	}
-	return mock.RetagPlatformImageFunc(source, destination, platform)
+	return mock.RetagPlatformImageFunc(tag, reference, platform)
+}
+
+// RetagPlatformImageCalls gets all the calls that were made to RetagPlatformImage.
+// Check the length with:
+//
+//	len(mockedcontainerBuilderClient.RetagPlatformImageCalls())
+func (mock *mockContainerBuilderClient) RetagPlatformImageCalls() []struct {
+	Tag       name.Tag
+	Reference name.Reference
+	Platform  *v1.Platform
+} {
+	var calls []struct {
+		Tag       name.Tag
+		Reference name.Reference
+		Platform  *v1.Platform
+	}
+	mock.lockRetagPlatformImage.RLock()
+	calls = mock.calls.RetagPlatformImage
+	mock.lockRetagPlatformImage.RUnlock()
+	return calls
 }

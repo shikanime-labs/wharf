@@ -101,6 +101,39 @@ func TestBuilderBuildAndPushSinglePlatformStreamFlow(t *testing.T) {
 	}
 }
 
+func TestBuilderBuildAndPushLoadsImageWithoutPush(t *testing.T) {
+	ref := mustParseReference(t)
+	plat := &v1.Platform{OS: "linux", Architecture: "amd64"}
+	path := "/nix/store/00000000000000000000000000000000-single-platform.tar.gz"
+	nixClient := &mockNixBuilderClient{
+		BuildPlatformImageFunc: func(context.Context, string, name.Reference, *v1.Platform, ...imageOption) (string, error) {
+			return path, nil
+		},
+	}
+	containerClient := &mockContainerBuilderClient{}
+
+	builder := NewBuilder(nixClient, containerClient, WithPush(false))
+	if err := builder.BuildAndPush(
+		context.Background(),
+		"/workspace",
+		ref,
+		[]*v1.Platform{plat},
+	); err != nil {
+		t.Fatalf("build failed: %v", err)
+	}
+
+	loadCalls := containerClient.LoadImageCalls()
+	if len(loadCalls) != 1 {
+		t.Fatalf("expected one image load, got %d", len(loadCalls))
+	}
+	if loadCalls[0].Reference.Name() != ref.Name() || loadCalls[0].S != path {
+		t.Fatalf("loaded %s from %s", loadCalls[0].Reference.Name(), loadCalls[0].S)
+	}
+	if len(containerClient.PushImageCalls()) != 0 {
+		t.Fatalf("expected no push, got %d", len(containerClient.PushImageCalls()))
+	}
+}
+
 func TestBuilderBuildAndPushMultiplatformRequiresPush(t *testing.T) {
 	ref := mustParseReference(t)
 	plats := []*v1.Platform{
