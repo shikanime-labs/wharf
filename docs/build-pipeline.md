@@ -11,7 +11,7 @@ live under `cmd/wharf/`.
 - `StreamBuilderType` — streamable image package (`streamLayeredImage`
   output: run it and stream stdout), or
 - `TarGzBuilderType` — tar.gz image package (`tarball.Image` reads the
-  built path directly; no docker daemon involved).
+  built path directly).
 
 The fixed nix options `accept-flake-config` and `no-pure-eval` are
 pre-seeded; `--option key=value` pairs add more.
@@ -20,7 +20,9 @@ pre-seeded; `--option key=value` pairs add more.
 
 `buildAndPushImage` builds one platform via `BuildPlatformImage`, then
 — when `PUSH_IMAGE` is set — runs the cache-tag probe below and either
-retags or pushes, seeding the cache tag on a miss.
+retags or pushes, seeding the cache tag on a miss. Without `PUSH_IMAGE`,
+`LoadImage` in `container.go` pipes the image, tagged as `IMAGE`, to
+`docker load`; a host without `docker` only gets the build.
 
 ## Multi-platform fan-out
 

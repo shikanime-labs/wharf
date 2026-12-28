@@ -3,14 +3,18 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
 )
@@ -131,6 +135,77 @@ func TestStreamOpenerCloseReportsExitStatusOnlyAfterEOF(t *testing.T) {
 	}
 }
 
+// TestLoadImageTagsImageForDocker proves docker load receives the image named
+// after IMAGE rather than after the tag baked in the flake.
+func TestLoadImageTagsImageForDocker(t *testing.T) {
+	wrapper, diffIDs := writeStreamWrapper(t, 1<<20, 1<<20)
+	loaded := filepath.Join(t.TempDir(), "loaded.tar")
+	writeDocker(t, fmt.Sprintf("cat > '%s'", loaded))
+	tag, err := name.NewTag("ghcr.io/example/app:dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client := NewContainerClient(context.Background())
+	if err := client.LoadImage(context.Background(), tag, wrapper); err != nil {
+		t.Fatalf("load image: %v", err)
+	}
+
+	img, err := tarball.ImageFromPath(loaded, &tag)
+	if err != nil {
+		t.Fatalf("read loaded image: %v", err)
+	}
+	config, err := img.ConfigFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(config.RootFS.DiffIDs, diffIDs) {
+		t.Fatalf("loaded layers %v, want %v", config.RootFS.DiffIDs, diffIDs)
+	}
+}
+
+// TestLoadImageReportsDockerFailure covers a daemon that is down: docker exits
+// before it has read the tarball.
+func TestLoadImageReportsDockerFailure(t *testing.T) {
+	wrapper, _ := writeStreamWrapper(t, 1<<20)
+	writeDocker(t, "echo 'daemon is down' >&2; exit 1")
+	tag, err := name.NewTag("ghcr.io/example/app:dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client := NewContainerClient(context.Background())
+	err = client.LoadImage(context.Background(), tag, wrapper)
+	if err == nil || !strings.Contains(err.Error(), "daemon is down") {
+		t.Fatalf("expected docker's error, got %v", err)
+	}
+}
+
+func TestLoadImageSkipsWithoutDocker(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	tag, err := name.NewTag("ghcr.io/example/app:dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client := NewContainerClient(context.Background())
+	if err := client.LoadImage(context.Background(), tag, "/nonexistent"); err != nil {
+		t.Fatalf("expected the load to be skipped, got %v", err)
+	}
+}
+
+// writeDocker puts a docker stand-in that runs script first in PATH.
+func writeDocker(t *testing.T, script string) {
+	t.Helper()
+
+	dir := t.TempDir()
+	docker := filepath.Join(dir, "docker")
+	if err := os.WriteFile(docker, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 // readLikePush walks the image the way remote.Write does: every layer is
 // streamed for its upload and the manifest hashes them again.
 func readLikePush(wrapper string, diffIDs []v1.Hash) error {
@@ -233,11 +308,11 @@ func writeStreamWrapper(t *testing.T, sizes ...int) (string, []v1.Hash) {
 	return wrapper, diffIDs
 }
 
-func writeTarEntry(t *testing.T, tw *tar.Writer, name string, content []byte) {
+func writeTarEntry(t *testing.T, tw *tar.Writer, entry string, content []byte) {
 	t.Helper()
 
 	if err := tw.WriteHeader(
-		&tar.Header{Name: name, Mode: 0o644, Size: int64(len(content))},
+		&tar.Header{Name: entry, Mode: 0o644, Size: int64(len(content))},
 	); err != nil {
 		t.Fatal(err)
 	}
