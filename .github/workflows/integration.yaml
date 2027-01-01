@@ -1,6 +1,21 @@
 name: Integration
 permissions:
   contents: read
+"on":
+  merge_group:
+    types:
+      - checks_requested
+  pull_request:
+    branches:
+      - main
+      - gh/*/*/base
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+  workflow_call:
+  workflow_dispatch: {}
 jobs:
   nix:
     if: ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false }}
@@ -23,18 +38,3 @@ jobs:
       NEEDS_JSON: ${{ toJSON(needs) }}
     steps:
       - run: jq -e 'all(.result == "success")' <<< "$NEEDS_JSON"
-"on":
-  merge_group:
-    types:
-      - checks_requested
-  pull_request:
-    branches:
-      - main
-      - gh/*/*/base
-    types:
-      - opened
-      - reopened
-      - synchronize
-      - ready_for_review
-  workflow_call:
-  workflow_dispatch: {}
